@@ -1,0 +1,11 @@
+# Backups do banco contêm dados de clientes e senhas (hash): nunca versionar
+backups/
+*.dump
+
+# Segredos locais
+.env
+*.local.js
+
+# Sistema
+Thumbs.db
+desktop.ini
