@@ -1,0 +1,16 @@
+{
+  "name": "Bilhar Brilhante",
+  "short_name": "Bilhar",
+  "description": "Comandas, cozinha, caixa e estoque do Bilhar Brilhante",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4f6f5",
+  "theme_color": "#0b5d3b",
+  "lang": "pt-BR",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

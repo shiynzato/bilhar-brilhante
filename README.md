@@ -64,7 +64,13 @@ Para cada funcionário: **Authentication → Users → Add user** (com "Auto Con
 
 > Operador não vê Cadastros nem Relatórios e não cancela sem a senha do admin.
 
-## 4. Colocar o app no ar (para usar pelo celular)
+## 4. Instalar no celular como app
+
+Depois de abrir o endereço do app no celular (HTTPS, como o do Cloudflare):
+- **Android (Chrome):** toque no botão **📲 Instalar** no topo, ou no menu ⋮ → **Instalar app**. Fica um ícone na tela inicial, que abre sem a barra do navegador.
+- **iPhone (Safari):** toque em **Compartilhar** (quadrado com seta) → **Adicionar à Tela de Início**. O botão **📲 Instalar** mostra esse passo a passo.
+
+## 4b. Colocar o app no ar (para usar pelo celular)
 
 O app é um site. Ele precisa de endereço `https://` para funcionar no celular. Opções:
 - **Netlify Drop** (arrastar a pasta `web/` em app.netlify.com/drop), ou **GitHub Pages**.
@@ -73,6 +79,16 @@ O app é um site. Ele precisa de endereço `https://` para funcionar no celular.
 No celular: abra o endereço no Chrome e escolha **Adicionar à tela inicial**. Fica com ícone, como um app.
 
 Cada operador entra com o próprio e-mail e senha.
+
+### Criar funcionários pelo próprio app (uma vez só)
+
+O botão **+ Novo funcionário** (em **Cadastros → Funcionários**) chama uma função do servidor, porque criar login exige a chave secreta do Supabase. Para ativá-la:
+
+1. No Supabase, abra **Edge Functions → Deploy a new function** (ou **Create a new function**).
+2. Nome: `criar-funcionario`.
+3. Cole o conteúdo de [supabase/functions/criar-funcionario/index.ts](bilhar-brilhante/supabase/functions/criar-funcionario/index.ts) e clique em **Deploy**.
+
+Depois disso, o administrador preenche nome, e-mail, senha inicial e papel, e a pessoa já entra. Ela pode trocar a senha depois, se o Supabase permitir (ou você redefine pelo painel).
 
 ## 5. Impressora da cozinha e do bar
 

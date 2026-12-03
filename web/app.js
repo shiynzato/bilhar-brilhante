@@ -1022,7 +1022,8 @@ async function vCadastros(arg) {
     if (error) throw error;
     state.cad = data;
     box.innerHTML = `
-      <div class="lista">${data.map(f => `
+      <button class="btn" data-act="novo-func">+ Novo funcionário</button>
+      <div class="lista" style="margin-top:10px">${data.map(f => `
         <div class="item ${f.ativo ? '' : 'canc'}">
           <div class="grow"><b>${h(f.nome)}</b><small>${f.role === 'admin' ? 'Administrador' : 'Operador'}${f.ativo ? '' : ' · DESATIVADO'}</small></div>
           <div class="dir"><button class="btn mini sec" data-act="editar-func" data-id="${f.id}">Editar</button></div></div>`).join('')}</div>
@@ -1100,6 +1101,30 @@ function mesaModal(id) {
   }).then(r => { if (r) { toast('Mesa salva.'); return route(); } });
 }
 
+// Cria o login e o perfil. A criação passa pela Edge Function "criar-funcionario",
+// que usa a chave secreta no servidor (ela nunca fica no navegador).
+async function novoFuncionario() {
+  const r = await abrirModal({
+    titulo: 'Novo funcionário',
+    textoOk: 'Criar acesso',
+    campos: [
+      { name: 'nome', label: 'Nome', required: true },
+      { name: 'email', label: 'E-mail (é com ele que a pessoa entra)', type: 'email', required: true },
+      { name: 'senha', label: 'Senha inicial (mínimo 6 caracteres)', type: 'password', required: true },
+      { name: 'role', type: 'select', label: 'Papel', value: 'operador',
+        options: [['operador', 'Operador (lança e recebe)'], ['admin', 'Administrador']] },
+    ],
+    onOk: async v => {
+      const { data, error } = await sb.functions.invoke('criar-funcionario', {
+        body: { nome: v.nome.trim(), email: v.email.trim(), senha: v.senha, role: v.role },
+      });
+      if (error) throw new Error('Não foi possível criar: ' + error.message);
+      verificarResposta(data);
+    },
+  });
+  if (r) { toast('Funcionário criado. Ele já pode entrar com o e-mail e a senha.'); await route(); }
+}
+
 function funcionarioModal(id) {
   const f = state.cad.find(x => x.id === id);
   if (!f) return;
@@ -1142,6 +1167,7 @@ async function executar(act, el) {
     case 'nova-mesa': return mesaModal(null);
     case 'editar-mesa': return mesaModal(id);
     case 'editar-func': return funcionarioModal(id);
+    case 'novo-func': return novoFuncionario();
     case 'csv-produtos': return exportarRelatorio('produtos');
     case 'csv-dias': return exportarRelatorio('dias');
     case 'csv-contas': return exportarRelatorio('contas');
@@ -1195,3 +1221,36 @@ sb.auth.onAuthStateChange((_evento, session) => {
 });
 
 window.addEventListener('hashchange', route);
+
+/* ---------- instalar como app no celular ---------- */
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => { /* sem service worker: o app funciona normal */ });
+}
+
+const jaInstalado = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const ehIphone = /iphone|ipad|ipod/i.test(navigator.userAgent);
+let promptInstalacao = null;
+
+window.addEventListener('beforeinstallprompt', ev => {
+  ev.preventDefault();          // guarda o convite para mostrar quando o usuário clicar
+  promptInstalacao = ev;
+  if (!jaInstalado) $('#btnInstalar').hidden = false;
+});
+window.addEventListener('appinstalled', () => { promptInstalacao = null; $('#btnInstalar').hidden = true; });
+
+// No iPhone não existe o convite automático: mostramos o passo a passo.
+if (ehIphone && !jaInstalado) $('#btnInstalar').hidden = false;
+
+$('#btnInstalar').onclick = async () => {
+  if (promptInstalacao) {
+    promptInstalacao.prompt();
+    await promptInstalacao.userChoice;
+    promptInstalacao = null;
+    return;
+  }
+  if (ehIphone) {
+    alert('No iPhone: toque no botão Compartilhar (quadrado com seta) do Safari e depois em "Adicionar à Tela de Início".');
+    return;
+  }
+  alert('No Android: abra o menu do Chrome (⋮) e toque em "Instalar app" ou "Adicionar à tela inicial".');
+};

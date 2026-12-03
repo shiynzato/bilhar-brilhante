@@ -2,6 +2,12 @@
 
 Versões seguem o formato `MAIOR.MENOR.PATCH`. Cada versão é uma tag no git (`git tag`).
 
+## v0.3.0: criar funcionários pelo app e instalar no celular
+- Novo funcionário criado pelo admin em **Cadastros**, via Edge Function `criar-funcionario` (a chave secreta fica no servidor).
+- Instalação como app no Android (botão Instalar) e no iPhone (passo a passo).
+- Ícones e manifesto do app; service worker sem cache, para o app sempre usar a versão nova.
+- Tela de login mostra o motivo exato do erro.
+
 ## v0.2.0: revisão antes do primeiro teste
 - Banco reescrito de forma consolidada (`supabase/schema.sql`), rodável em banco vazio.
 - Senha de admin: 5 erros em 15 minutos bloqueiam novas tentativas do operador. Senha errada agora retorna `{ ok: false }` em vez de erro, para a tentativa ficar registrada.
