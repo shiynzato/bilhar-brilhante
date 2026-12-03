@@ -9,3 +9,6 @@ backups/
 # Sistema
 Thumbs.db
 desktop.ini
+
+# Senhas locais (nunca versionar)
+senhas*.txt

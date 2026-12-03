@@ -1186,7 +1186,7 @@ $('#fLogin').onsubmit = async ev => {
   const f = ev.target;
   $('#loginErro').textContent = '';
   const { error } = await sb.auth.signInWithPassword({ email: f.email.value.trim(), password: f.senha.value });
-  if (error) $('#loginErro').textContent = 'E-mail ou senha inválidos.';
+  if (error) $('#loginErro').textContent = 'Não entrou: ' + (error.message || 'erro desconhecido');
 };
 
 sb.auth.onAuthStateChange((_evento, session) => {
