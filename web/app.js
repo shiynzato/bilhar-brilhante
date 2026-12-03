@@ -557,7 +557,7 @@ function desenharConta() {
         || '<p class="hint">Nenhum produto nesta categoria.</p>'}</div>
       <h3>Pedido em montagem</h3>
       <div class="lista">${cartHtml}</div>
-      <button class="btn grande" data-act="enviar" ${ids.length ? '' : 'disabled'}>Enviar para cozinha / bar</button>
+      <button class="btn grande" data-act="enviar" ${ids.length ? '' : 'disabled'}>Lançar</button>
       <a class="btn sec" href="#caixa/${resumo.id}" style="width:100%">Ir para o caixa</a>` : ''}
     <div style="margin-top:10px"><button class="btn mini sec" data-act="recibo">Imprimir conta</button></div>`;
 }
