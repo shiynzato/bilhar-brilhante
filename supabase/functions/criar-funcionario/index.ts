@@ -22,6 +22,8 @@ const responder = (corpo: unknown, status = 200) =>
   });
 
 const PAPEIS = ['admin', 'operador'];
+// Domínio usado só para o login interno (não recebe e-mails). Deve ser o mesmo do app.js.
+const DOMINIO_INTERNO = 'bilhar.app';
 
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
@@ -46,12 +48,16 @@ Deno.serve(async req => {
     // 2. Dados informados
     const corpo = await req.json();
     const nome = String(corpo.nome ?? '').trim();
-    const email = String(corpo.email ?? '').trim().toLowerCase();
+    const usuario = String(corpo.usuario ?? '').trim().toLowerCase();
     const senha = String(corpo.senha ?? '');
     const role = String(corpo.role ?? 'operador');
 
     if (!nome) return responder({ ok: false, erro: 'Informe o nome.' });
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return responder({ ok: false, erro: 'E-mail inválido.' });
+    if (!/^[a-z0-9._-]{3,30}$/.test(usuario)) {
+      return responder({ ok: false, erro: 'Usuário: use de 3 a 30 letras minúsculas, números, ponto, traço ou _ (sem espaços).' });
+    }
+    // O login do funcionário é o nome de usuário; o e-mail interno é criado a partir dele.
+    const email = `${usuario}@${DOMINIO_INTERNO}`;
     if (senha.length < 6) return responder({ ok: false, erro: 'A senha precisa ter pelo menos 6 caracteres.' });
     if (!PAPEIS.includes(role)) return responder({ ok: false, erro: 'Papel inválido.' });
 
@@ -65,7 +71,7 @@ Deno.serve(async req => {
     });
     if (error) {
       const msg = /already|registered|exists/i.test(error.message)
-        ? 'Já existe um usuário com este e-mail.'
+        ? 'Já existe um funcionário com este usuário.'
         : 'Não foi possível criar o usuário: ' + error.message;
       return responder({ ok: false, erro: msg });
     }

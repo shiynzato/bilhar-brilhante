@@ -1109,20 +1109,20 @@ async function novoFuncionario() {
     textoOk: 'Criar acesso',
     campos: [
       { name: 'nome', label: 'Nome', required: true },
-      { name: 'email', label: 'E-mail (é com ele que a pessoa entra)', type: 'email', required: true },
+      { name: 'usuario', label: 'Usuário (é com ele que a pessoa entra)', required: true, placeholder: 'ex.: rafael' },
       { name: 'senha', label: 'Senha inicial (mínimo 6 caracteres)', type: 'password', required: true },
       { name: 'role', type: 'select', label: 'Papel', value: 'operador',
         options: [['operador', 'Operador (lança e recebe)'], ['admin', 'Administrador']] },
     ],
     onOk: async v => {
       const { data, error } = await sb.functions.invoke('criar-funcionario', {
-        body: { nome: v.nome.trim(), email: v.email.trim(), senha: v.senha, role: v.role },
+        body: { nome: v.nome.trim(), usuario: v.usuario.trim().toLowerCase(), senha: v.senha, role: v.role },
       });
       if (error) throw new Error('Não foi possível criar: ' + error.message);
       verificarResposta(data);
     },
   });
-  if (r) { toast('Funcionário criado. Ele já pode entrar com o e-mail e a senha.'); await route(); }
+  if (r) { toast('Funcionário criado. Ele já pode entrar com o usuário e a senha.'); await route(); }
 }
 
 function funcionarioModal(id) {
@@ -1211,7 +1211,10 @@ $('#fLogin').onsubmit = async ev => {
   ev.preventDefault();
   const f = ev.target;
   $('#loginErro').textContent = '';
-  const { error } = await sb.auth.signInWithPassword({ email: f.email.value.trim(), password: f.senha.value });
+  // Aceita nome de usuário (ex.: rafael) ou e-mail completo (contas antigas).
+  const entrada = f.usuario.value.trim();
+  const email = entrada.includes('@') ? entrada : `${entrada.toLowerCase()}@bilhar.app`;
+  const { error } = await sb.auth.signInWithPassword({ email, password: f.senha.value });
   if (error) $('#loginErro').textContent = 'Não entrou: ' + (error.message || 'erro desconhecido');
 };
 
