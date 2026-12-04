@@ -601,8 +601,10 @@ begin
   if not found then raise exception 'Pedido não encontrado.'; end if;
 end $$;
 
--- 14.9 Entrada de estoque (compra/recebimento). Último custo informado vira o custo do produto.
-create or replace function public.registrar_entrada_estoque(p_produto uuid, p_qtd numeric, p_custo_unit numeric, p_obs text)
+-- 14.9 Entrada de estoque (compra/recebimento). Informado o custo, vira o custo do produto;
+-- informado o preço de venda, vira o preço do produto. Assim compra e venda ficam sempre atualizadas.
+drop function if exists public.registrar_entrada_estoque(uuid, numeric, numeric, text);
+create or replace function public.registrar_entrada_estoque(p_produto uuid, p_qtd numeric, p_custo_unit numeric, p_obs text, p_preco numeric default null)
 returns void language plpgsql security definer set search_path = public, extensions as $$
 declare
   v_uid   uuid := auth.uid();
@@ -610,9 +612,11 @@ declare
 begin
   if v_uid is null then raise exception 'Faça login.'; end if;
   if p_qtd is null or p_qtd <= 0 then raise exception 'Quantidade inválida.'; end if;
+  if p_preco is not null and p_preco < 0 then raise exception 'Preço de venda inválido.'; end if;
   update public.produtos
      set estoque_atual = estoque_atual + p_qtd,
-         custo = coalesce(nullif(p_custo_unit, 0), custo)
+         custo = coalesce(nullif(p_custo_unit, 0), custo),
+         preco = coalesce(nullif(p_preco, 0), preco)
    where id = p_produto and controla_estoque
   returning custo into v_custo;
   if not found then raise exception 'Produto não controla estoque.'; end if;
@@ -690,7 +694,7 @@ grant execute on function public.devolver_fichas(uuid, int, text, text) to authe
 grant execute on function public.receber_pagamento(uuid, text, numeric) to authenticated;
 grant execute on function public.definir_taxa_servico(uuid, numeric) to authenticated;
 grant execute on function public.atualizar_pedido(uuid, text, boolean) to authenticated;
-grant execute on function public.registrar_entrada_estoque(uuid, numeric, numeric, text) to authenticated;
+grant execute on function public.registrar_entrada_estoque(uuid, numeric, numeric, text, numeric) to authenticated;
 grant execute on function public.ajustar_estoque(uuid, numeric, text, text) to authenticated;
 grant execute on function public.definir_meu_pin(text) to authenticated;
 grant execute on function public.admin_atualizar_funcionario(uuid, text, text, boolean) to authenticated;

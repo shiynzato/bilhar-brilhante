@@ -170,6 +170,19 @@ dialog .acoes { display: flex; gap: 8px; justify-content: flex-end; margin-top: 
 .pedido.novo { box-shadow: 0 0 0 3px var(--vermelho); }
 input.qtd { width: 64px; text-align: center; padding: 6px; }
 
+/* feedback de toque e área de toque confortável (celular) */
+.btn, .seg > *, .prod, .card { transition: transform .08s, background .15s, opacity .15s; -webkit-tap-highlight-color: transparent; }
+.btn:active, .seg > *:active, .prod:active, .card:active { transform: scale(.97); }
+.btn { min-height: 40px; }
+.btn.mini { min-height: 34px; }
+.btn.grande { min-height: 52px; }
+input, select, textarea { min-height: 42px; }
+
+/* estoque: linha de alerta e ações lado a lado */
+tr.alerta td { background: var(--vermelho-claro); }
+.acoes-linha { white-space: nowrap; }
+.acoes-linha .btn { margin-left: 4px; }
+
 @media (max-width: 640px) {
   .resumo { grid-template-columns: 1fr 1fr 1fr; }
   .resumo b { font-size: 16px; }

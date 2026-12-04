@@ -2,6 +2,13 @@
 
 Versões seguem o formato `MAIOR.MENOR.PATCH`. Cada versão é uma tag no git (`git tag`).
 
+## v0.4.0 (não publicado): estoque com compra e venda, login por usuário
+- Entrada de estoque pede preço de compra e preço de venda juntos; a venda atualiza o preço do produto.
+- Tela de Estoque mostra compra, venda e margem de cada produto, quantos itens precisam de reposição e o valor parado em estoque.
+- Login com nome de usuário (e-mail interno `usuario@bilhar.app`); contas antigas continuam entrando com e-mail.
+- Botões maiores e com resposta ao toque.
+- Banco já existente: rodar `supabase/atualizacao_estoque.sql` uma vez.
+
 ## v0.3.0: criar funcionários pelo app e instalar no celular
 - Novo funcionário criado pelo admin em **Cadastros**, via Edge Function `criar-funcionario` (a chave secreta fica no servidor).
 - Instalação como app no Android (botão Instalar) e no iPhone (passo a passo).

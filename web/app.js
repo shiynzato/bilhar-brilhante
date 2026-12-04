@@ -900,30 +900,41 @@ function exportarRelatorio(qual) {
 /* ---------- ESTOQUE ---------- */
 async function vEstoque() {
   const [p, m] = await Promise.all([
-    sb.from('produtos').select('id, nome, custo, estoque_atual, estoque_minimo')
+    sb.from('produtos').select('id, nome, custo, preco, estoque_atual, estoque_minimo')
       .eq('controla_estoque', true).eq('ativo', true).order('nome'),
     sb.from('estoque_movimentos').select('id, tipo, qtd, observacao, criado_em, produto:produtos(nome)')
-      .order('criado_em', { ascending: false }).limit(60),
+      .order('criado_em', { ascending: false }).limit(40),
   ]);
   if (p.error) throw p.error;
   if (m.error) throw m.error;
+  const lista = p.data;
+  const precisaRepor = x => x.estoque_atual < 0 || (x.estoque_minimo > 0 && x.estoque_atual <= x.estoque_minimo);
+  const repor = lista.filter(precisaRepor).length;
+  const valorEstoque = lista.reduce((s, x) => s + Math.max(x.estoque_atual, 0) * x.custo, 0);
   view().innerHTML = `
     <h2>Estoque</h2>
-    <p class="hint">O saldo baixa sozinho quando o pedido é lançado e volta quando o item é cancelado.
-      <b>Entrada</b> registra a compra. <b>Ajustar</b> serve para contagem e quebra e pede a senha do administrador.</p>
+    <div class="resumo">
+      <div><small>Produtos controlados</small><b>${lista.length}</b></div>
+      <div><small>Repor agora</small><b style="color:${repor ? 'var(--vermelho)' : 'inherit'}">${repor}</b></div>
+      <div><small>Valor em estoque (custo)</small><b>${money(valorEstoque)}</b></div>
+    </div>
+    <p class="hint">Para registrar uma compra, toque em <b>+ Entrada</b> e informe a quantidade, o preço de compra e o preço de venda.
+      O saldo baixa sozinho quando um pedido é lançado. <b>Ajustar</b> serve para contagem e quebra e pede a senha do administrador.</p>
     <div class="tabela-wrap"><table>
-      <tr><th>Produto</th><th class="num">Saldo</th><th class="num">Mínimo</th><th class="num">Custo</th><th></th></tr>
-      ${p.data.map(x => {
-        const neg = x.estoque_atual < 0;
-        const baixo = x.estoque_minimo > 0 && x.estoque_atual <= x.estoque_minimo;
-        const cor = neg ? 'var(--vermelho)' : baixo ? '#8a5a00' : 'inherit';
-        return `<tr>
-          <td>${h(x.nome)}</td>
-          <td class="num" style="color:${cor}"><b>${fmtQtd(x.estoque_atual)}</b>${baixo || neg ? ' ⚠' : ''}</td>
-          <td class="num">${fmtQtd(x.estoque_minimo)}</td><td class="num">${money(x.custo)}</td>
-          <td><button class="btn mini" data-act="est-entrada" data-id="${x.id}">Entrada</button>
+      <tr><th>Produto</th><th class="num">Saldo</th><th class="num">Mínimo</th><th class="num">Compra</th><th class="num">Venda</th><th class="num">Margem</th><th></th></tr>
+      ${lista.map(x => {
+        const baixo = precisaRepor(x);
+        const margem = x.preco > 0 ? Math.round(((x.preco - x.custo) / x.preco) * 100) : null;
+        return `<tr class="${baixo ? 'alerta' : ''}">
+          <td><b>${h(x.nome)}</b>${baixo ? `<br><small class="erro">${x.estoque_atual < 0 ? 'saldo negativo: lance a entrada' : 'repor estoque'}</small>` : ''}</td>
+          <td class="num"><b>${fmtQtd(x.estoque_atual)}</b></td>
+          <td class="num">${fmtQtd(x.estoque_minimo)}</td>
+          <td class="num">${money(x.custo)}</td>
+          <td class="num">${money(x.preco)}</td>
+          <td class="num">${margem === null ? '-' : margem + '%'}</td>
+          <td class="acoes-linha"><button class="btn mini" data-act="est-entrada" data-id="${x.id}">+ Entrada</button>
               <button class="btn mini sec" data-act="est-ajuste" data-id="${x.id}">Ajustar</button></td></tr>`;
-      }).join('') || '<tr><td colspan="5">Nenhum produto com controle de estoque. Ative em Cadastros → Produtos.</td></tr>'}
+      }).join('') || '<tr><td colspan="7">Nenhum produto com controle de estoque. Ative em Cadastros → Produtos.</td></tr>'}
     </table></div>
     <h3>Últimos movimentos</h3>
     <div class="tabela-wrap"><table>
@@ -936,25 +947,39 @@ async function vEstoque() {
 }
 
 async function entradaEstoque(id) {
-  const { data: p, error } = await sb.from('produtos').select('nome, custo').eq('id', id).single();
+  const { data: p, error } = await sb.from('produtos').select('nome, custo, preco').eq('id', id).single();
   if (error) throw error;
   const r = await abrirModal({
     titulo: `Entrada: ${p.nome}`,
     textoOk: 'Registrar entrada',
     campos: [
-      { name: 'qtd', label: 'Quantidade recebida', required: true, inputmode: 'decimal' },
-      { name: 'custo', label: `Custo unitário (R$) — atual ${money(p.custo)}`, inputmode: 'decimal', value: String(p.custo).replace('.', ',') },
+      { name: 'qtd', label: 'Quantos chegaram', required: true, inputmode: 'decimal', placeholder: 'ex.: 24' },
+      { name: 'custo', label: `Preço de COMPRA por unidade (R$) — atual ${money(p.custo)}`, inputmode: 'decimal',
+        value: String(p.custo).replace('.', ','), required: true },
+      { name: 'preco', label: `Preço de VENDA por unidade (R$) — atual ${money(p.preco)}`, inputmode: 'decimal',
+        value: String(p.preco).replace('.', ','), required: true },
       { name: 'obs', label: 'Observação (ex.: nota, fornecedor)' },
     ],
     onOk: async v => {
       const qtd = parseMoeda(v.qtd);
-      if (!(qtd > 0)) throw new Error('Quantidade inválida.');
+      const custo = parseMoeda(v.custo);
+      const preco = parseMoeda(v.preco);
+      if (!(qtd > 0)) throw new Error('Informe a quantidade que chegou.');
+      if (!(custo >= 0)) throw new Error('Preço de compra inválido.');
+      if (!(preco > 0)) throw new Error('Preço de venda inválido.');
+      if (custo > 0 && preco < custo) {
+        throw new Error(`A venda (${money(preco)}) está menor que a compra (${money(custo)}). Confira os valores.`);
+      }
       await rpc('registrar_entrada_estoque', {
-        p_produto: id, p_qtd: qtd, p_custo_unit: parseMoeda(v.custo || '0') || 0, p_obs: v.obs || null,
+        p_produto: id, p_qtd: qtd, p_custo_unit: custo, p_obs: v.obs || null, p_preco: preco,
       });
     },
   });
-  if (r) { toast('Entrada registrada.'); await route(); }
+  if (r) {
+    const margem = Math.round(((parseMoeda(r.preco) - parseMoeda(r.custo)) / parseMoeda(r.preco)) * 100);
+    toast(`Entrada registrada. Venda ${money(parseMoeda(r.preco))}, margem ${margem}%.`);
+    await route();
+  }
 }
 
 async function ajusteEstoque(id) {
