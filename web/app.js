@@ -367,7 +367,7 @@ async function route() {
   const rota = partes[0];
   const arg = partes.slice(1).join('/');
   document.querySelectorAll('[data-nav]').forEach(a => {
-    const alvo = rota === 'mesa' || rota === 'conta' ? 'mesas' : rota;
+    const alvo = rota === 'mesa' || rota === 'conta' ? 'mesas' : rota === 'ficha' ? 'cadastros' : rota;
     a.classList.toggle('on', a.dataset.nav === alvo);
   });
   atualizarBadge().catch(() => {});
@@ -379,7 +379,10 @@ async function route() {
       case 'cozinha': return await vCozinha();
       case 'caixa': return arg ? await vCaixaConta(arg) : await vCaixa();
       case 'relatorios': return await vRelatorios();
-      case 'estoque': return await vEstoque();
+      case 'estoque': return await vEstoque(arg);
+      case 'ficha':
+        if (!isAdmin()) { location.hash = '#mesas'; return; }
+        return await vFicha(arg);
       case 'cadastros':
         if (!isAdmin()) { location.hash = '#mesas'; return; }
         return await vCadastros(arg);
@@ -898,7 +901,12 @@ function exportarRelatorio(qual) {
 }
 
 /* ---------- ESTOQUE ---------- */
-async function vEstoque() {
+async function vEstoque(arg) {
+  const aba = arg === 'insumos' ? 'insumos' : 'bebidas';
+  const abas = `<div class="seg">
+    <a class="${aba === 'bebidas' ? 'on' : ''}" href="#estoque/bebidas">Bebidas (revenda)</a>
+    <a class="${aba === 'insumos' ? 'on' : ''}" href="#estoque/insumos">Insumos (cozinha)</a></div>`;
+  if (aba === 'insumos') return vEstoqueInsumos(abas);
   const [p, m] = await Promise.all([
     sb.from('produtos').select('id, nome, custo, preco, estoque_atual, estoque_minimo')
       .eq('controla_estoque', true).eq('ativo', true).order('nome'),
@@ -912,7 +920,7 @@ async function vEstoque() {
   const repor = lista.filter(precisaRepor).length;
   const valorEstoque = lista.reduce((s, x) => s + Math.max(x.estoque_atual, 0) * x.custo, 0);
   view().innerHTML = `
-    <h2>Estoque</h2>
+    <h2>Estoque</h2>${abas}
     <div class="resumo">
       <div><small>Produtos controlados</small><b>${lista.length}</b></div>
       <div><small>Repor agora</small><b style="color:${repor ? 'var(--vermelho)' : 'inherit'}">${repor}</b></div>
@@ -920,6 +928,7 @@ async function vEstoque() {
     </div>
     <p class="hint">Para registrar uma compra, toque em <b>+ Entrada</b> e informe a quantidade, o preço de compra e o preço de venda.
       O saldo baixa sozinho quando um pedido é lançado. <b>Ajustar</b> serve para contagem e quebra e pede a senha do administrador.</p>
+    ${isAdmin() ? '<div style="margin-bottom:8px"><button class="btn" data-act="novo-bebida">+ Nova bebida</button></div>' : ''}
     <div class="tabela-wrap"><table>
       <tr><th>Produto</th><th class="num">Saldo</th><th class="num">Mínimo</th><th class="num">Compra</th><th class="num">Venda</th><th class="num">Margem</th><th></th></tr>
       ${lista.map(x => {
@@ -1004,10 +1013,203 @@ async function ajusteEstoque(id) {
   if (r) { toast('Saldo ajustado e registrado.'); await route(); }
 }
 
+/* ---------- ESTOQUE: INSUMOS (matéria-prima das porções) ---------- */
+async function vEstoqueInsumos(abas) {
+  const [i, m] = await Promise.all([
+    sb.from('insumos').select('id, nome, unidade, custo, estoque_atual, estoque_minimo')
+      .eq('ativo', true).order('nome'),
+    sb.from('insumo_movimentos').select('id, tipo, qtd, observacao, criado_em, insumo:insumos(nome, unidade)')
+      .order('criado_em', { ascending: false }).limit(40),
+  ]);
+  if (i.error) throw i.error;
+  if (m.error) throw m.error;
+  const lista = i.data;
+  const precisaRepor = x => x.estoque_atual < 0 || (x.estoque_minimo > 0 && x.estoque_atual <= x.estoque_minimo);
+  const repor = lista.filter(precisaRepor).length;
+  const valor = lista.reduce((s, x) => s + Math.max(x.estoque_atual, 0) * x.custo, 0);
+  view().innerHTML = `
+    <h2>Estoque</h2>${abas}
+    <div class="resumo">
+      <div><small>Insumos cadastrados</small><b>${lista.length}</b></div>
+      <div><small>Repor agora</small><b style="color:${repor ? 'var(--vermelho)' : 'inherit'}">${repor}</b></div>
+      <div><small>Valor em estoque</small><b>${money(valor)}</b></div>
+    </div>
+    <p class="hint">Insumos são as matérias-primas (carne, farinha, sal...). Eles não são vendidos direto:
+      cada porção desconta do estoque o que a sua <b>ficha técnica</b> pede. Na compra, informe o valor total pago:
+      o sistema calcula o custo por unidade sozinho.</p>
+    ${isAdmin() ? '<div style="margin-bottom:8px"><button class="btn" data-act="ins-novo">+ Novo insumo</button></div>' : ''}
+    <div class="tabela-wrap"><table>
+      <tr><th>Insumo</th><th class="num">Saldo</th><th class="num">Mínimo</th><th class="num">Custo</th><th class="num">Valor parado</th><th></th></tr>
+      ${lista.map(x => {
+        const baixo = precisaRepor(x);
+        return `<tr class="${baixo ? 'alerta' : ''}">
+          <td><b>${h(x.nome)}</b>${baixo ? `<br><small class="erro">${x.estoque_atual < 0 ? 'saldo negativo: lance a entrada' : 'repor estoque'}</small>` : ''}</td>
+          <td class="num"><b>${fmtQtd(x.estoque_atual)}</b> ${h(x.unidade)}</td>
+          <td class="num">${fmtQtd(x.estoque_minimo)} ${h(x.unidade)}</td>
+          <td class="num">${money(x.custo)} / ${h(x.unidade)}</td>
+          <td class="num">${money(Math.max(x.estoque_atual, 0) * x.custo)}</td>
+          <td class="acoes-linha"><button class="btn mini" data-act="ins-entrada" data-id="${x.id}">+ Entrada</button>
+              <button class="btn mini sec" data-act="ins-ajuste" data-id="${x.id}">Ajustar</button>
+              ${isAdmin() ? `<button class="btn mini sec" data-act="ins-editar" data-id="${x.id}">Editar</button>` : ''}</td></tr>`;
+      }).join('') || '<tr><td colspan="6">Nenhum insumo. Cadastre em Cadastros → Insumos.</td></tr>'}
+    </table></div>
+    <h3>Últimas movimentações</h3>
+    <div class="tabela-wrap"><table>
+      <tr><th>Data / hora</th><th>Insumo</th><th>Tipo</th><th class="num">Qtd</th><th>Obs.</th></tr>
+      ${m.data.map(x => `<tr><td>${dataBR(dataLocal(x.criado_em))} ${hora(x.criado_em)}</td>
+        <td>${h(x.insumo?.nome)}</td><td>${TIPO_MOV[x.tipo] || x.tipo}</td>
+        <td class="num">${fmtQtd(x.qtd)} ${h(x.insumo?.unidade || '')}</td><td>${h(x.observacao || '')}</td></tr>`).join('')
+        || '<tr><td colspan="5">Nenhuma movimentação.</td></tr>'}
+    </table></div>`;
+}
+
+async function insumoModal(id) {
+  let i = null;
+  if (id) {
+    const { data, error } = await sb.from('insumos').select('*').eq('id', id).single();
+    if (error) throw error;
+    i = data;
+  }
+  const r = await abrirModal({
+    titulo: i ? 'Editar insumo' : 'Novo insumo',
+    campos: [
+      { name: 'nome', label: 'Nome (ex.: Carne, Farinha, Sal)', value: i?.nome ?? '', required: true },
+      { name: 'unidade', type: 'select', label: 'Medido em (use sempre a mesma nas receitas)', value: i?.unidade ?? 'kg',
+        options: [['kg', 'Quilo (kg)'], ['g', 'Grama (g)'], ['l', 'Litro (l)'], ['ml', 'Mililitro (ml)'], ['un', 'Unidade (un)']] },
+      { name: 'minimo', label: 'Estoque mínimo (aviso de reposição)', value: i ? String(i.estoque_minimo).replace('.', ',') : '0', inputmode: 'decimal' },
+      { name: 'ativo', type: 'checkbox', label: 'Ativo', value: i ? i.ativo : true },
+    ],
+    onOk: async v => {
+      const minimo = parseMoeda(v.minimo || '0') || 0;
+      if (!(minimo >= 0)) throw new Error('Mínimo inválido.');
+      const dados = { nome: v.nome.trim(), unidade: v.unidade, estoque_minimo: minimo, ativo: v.ativo };
+      const res = i
+        ? await sb.from('insumos').update(dados).eq('id', i.id)
+        : await sb.from('insumos').insert(dados);
+      if (res.error) throw res.error;
+    },
+  });
+  if (r) { toast('Insumo salvo.'); await route(); }
+}
+
+async function entradaInsumo(id) {
+  const { data: i, error } = await sb.from('insumos').select('nome, unidade, custo').eq('id', id).single();
+  if (error) throw error;
+  const r = await abrirModal({
+    titulo: `Compra: ${i.nome}`,
+    textoOk: 'Registrar compra',
+    campos: [
+      { name: 'qtd', label: `Quantos ${i.unidade} chegaram`, required: true, inputmode: 'decimal', placeholder: 'ex.: 5' },
+      { name: 'total', label: `Quanto pagou no total (R$) — vazio mantém o custo atual (${money(i.custo)} / ${i.unidade})`,
+        inputmode: 'decimal', placeholder: 'ex.: 200,00' },
+      { name: 'obs', label: 'Observação (ex.: nota, fornecedor)' },
+    ],
+    onOk: async v => {
+      const qtd = parseMoeda(v.qtd);
+      const total = parseMoeda(v.total || '0') || 0;
+      if (!(qtd > 0)) throw new Error('Informe a quantidade que chegou.');
+      if (!(total >= 0)) throw new Error('Valor pago inválido.');
+      const custoUnit = total > 0 ? Math.round((total / qtd) * 10000) / 10000 : 0;
+      await rpc('registrar_entrada_insumo', { p_insumo: id, p_qtd: qtd, p_custo_unit: custoUnit, p_obs: v.obs || null });
+    },
+  });
+  if (r) {
+    const qtd = parseMoeda(r.qtd);
+    const total = parseMoeda(r.total || '0') || 0;
+    const unit = total > 0 ? total / qtd : null;
+    toast(`Compra registrada: +${fmtQtd(qtd)} ${i.unidade}${unit ? `, custo ${money(unit)} por ${i.unidade}` : ''}.`);
+    await route();
+  }
+}
+
+async function ajusteInsumo(id) {
+  const { data: i, error } = await sb.from('insumos').select('nome, unidade, estoque_atual').eq('id', id).single();
+  if (error) throw error;
+  const r = await abrirModal({
+    titulo: `Ajustar saldo: ${i.nome}`,
+    textoOk: 'Confirmar ajuste',
+    campos: [
+      { name: 'contado', label: `Saldo contado em ${i.unidade} (no sistema: ${fmtQtd(i.estoque_atual)})`, required: true,
+        inputmode: 'decimal', value: String(i.estoque_atual).replace('.', ',') },
+      { name: 'motivo', label: 'Motivo (ex.: contagem, quebra, vencido)', required: true },
+      { name: 'pin', label: 'Senha do administrador', type: 'password', required: !isAdmin(), inputmode: 'numeric',
+        placeholder: isAdmin() ? 'Opcional: você é administrador' : 'Peça a senha ao administrador' },
+    ],
+    onOk: async v => {
+      verificarResposta(await rpc('ajustar_insumo', {
+        p_insumo: id, p_contado: parseMoeda(v.contado), p_motivo: v.motivo.trim(), p_admin_pin: v.pin || null,
+      }));
+    },
+  });
+  if (r) { toast('Saldo ajustado e registrado.'); await route(); }
+}
+
+/* ---------- FICHA TÉCNICA (quanto de cada insumo sai de uma porção) ---------- */
+async function vFicha(id) {
+  const [p, ins, rec] = await Promise.all([
+    sb.from('produtos').select('id, nome, controla_estoque').eq('id', id).single(),
+    sb.from('insumos').select('id, nome, unidade, custo').eq('ativo', true).order('nome'),
+    sb.from('receitas').select('insumo_id, qtd').eq('produto_id', id),
+  ]);
+  if (p.error) throw p.error;
+  if (ins.error) throw ins.error;
+  if (rec.error) throw rec.error;
+  if (p.data.controla_estoque) {
+    view().innerHTML = `<h2>Ficha técnica</h2><p class="erro">${h(p.data.nome)} é bebida pronta: ela controla o próprio estoque, não usa ficha.</p>
+      <a class="btn sec" href="#cadastros/produtos">Voltar</a>`;
+    return;
+  }
+  const atual = new Map(rec.data.map(r => [r.insumo_id, Number(r.qtd)]));
+  view().innerHTML = `
+    <h2>Ficha técnica: ${h(p.data.nome)}</h2>
+    <p class="hint">Diga quanto de cada insumo sai para <b>1</b> porção. Ao vender, o sistema desconta do estoque sozinho.
+      Deixe em branco o que não entra.</p>
+    <form id="fFicha" class="box">
+      <div class="tabela-wrap"><table>
+        <tr><th>Insumo</th><th>Quantidade por porção</th><th class="num">Custo desta linha</th></tr>
+        ${ins.data.map(x => `<tr>
+          <td>${h(x.nome)}</td>
+          <td><input class="qtd-ficha" name="ins_${x.id}" data-custo="${x.custo}" inputmode="decimal" placeholder="0"
+               value="${atual.has(x.id) ? String(atual.get(x.id)).replace('.', ',') : ''}"> ${h(x.unidade)}</td>
+          <td class="num" data-linha>${money((atual.get(x.id) || 0) * x.custo)}</td></tr>`).join('')
+          || '<tr><td colspan="3">Cadastre insumos primeiro, em Cadastros → Insumos.</td></tr>'}
+      </table></div>
+      <p><b>Custo da porção: <span id="custoFicha">${money(0)}</span></b></p>
+      <div class="linha">
+        <a class="btn sec" href="#cadastros/produtos">Voltar</a>
+        <button class="btn">Salvar ficha técnica</button>
+      </div>
+    </form>`;
+
+  const atualizar = () => {
+    let total = 0;
+    document.querySelectorAll('.qtd-ficha').forEach(inp => {
+      const q = parseMoeda(inp.value) || 0;
+      const c = Number(inp.dataset.custo) || 0;
+      inp.closest('tr').querySelector('[data-linha]').textContent = money(q * c);
+      total += q * c;
+    });
+    $('#custoFicha').textContent = money(total);
+  };
+  document.querySelectorAll('.qtd-ficha').forEach(inp => inp.addEventListener('input', atualizar));
+  atualizar();
+
+  $('#fFicha').onsubmit = acao(async ev => {
+    ev.preventDefault();
+    const itens = ins.data.map(x => ({
+      insumo_id: x.id,
+      qtd: parseMoeda(ev.target.elements['ins_' + x.id].value) || 0,
+    }));
+    await rpc('salvar_ficha_tecnica', { p_produto: id, p_itens: itens });
+    toast('Ficha técnica salva. Custo da porção atualizado.');
+    location.hash = '#cadastros/produtos';
+  });
+}
+
 /* ---------- CADASTROS (somente admin) ---------- */
 async function vCadastros(arg) {
   const aba = arg || 'produtos';
-  const abas = [['produtos', 'Produtos'], ['mesas', 'Mesas'], ['funcionarios', 'Funcionários'], ['senha', 'Minha senha de admin']];
+  const abas = [['produtos', 'Produtos'], ['insumos', 'Insumos'], ['mesas', 'Mesas'], ['funcionarios', 'Funcionários'], ['senha', 'Minha senha de admin']];
   view().innerHTML = `
     <h2>Cadastros</h2>
     <div class="seg">${abas.map(([k, l]) => `<a class="${k === aba ? 'on' : ''}" href="#cadastros/${k}">${l}</a>`).join('')}</div>
@@ -1026,9 +1228,28 @@ async function vCadastros(arg) {
           <div class="grow"><b>${h(p.nome)}</b>
             <small>${CAT_LABEL[p.categoria]} · imprime: ${DEST_LABEL[p.destino]} · custo ${money(p.custo)} · margem ${margem}%${p.ativo ? '' : ' · INATIVO'}</small></div>
           <div class="dir"><span>${money(p.preco)}</span>
+            ${p.controla_estoque ? '' : `<button class="btn mini sec" data-act="ficha" data-id="${p.id}">Ficha técnica</button>`}
             <button class="btn mini sec" data-act="editar-produto" data-id="${p.id}">Editar</button></div></div>`;
       }).join('')}</div>
       <p class="hint">Para tirar um item do cardápio, desative-o. Não existe exclusão, para preservar o histórico.</p>`;
+  }
+
+  if (aba === 'insumos') {
+    const { data, error } = await sb.from('insumos').select('*').order('nome');
+    if (error) throw error;
+    state.cad = data;
+    box.innerHTML = `
+      <button class="btn" data-act="ins-novo">+ Novo insumo</button>
+      <div class="lista" style="margin-top:10px">${data.map(i => `
+        <div class="item ${i.ativo ? '' : 'canc'}">
+          <div class="grow"><b>${h(i.nome)}</b>
+            <small>medido em ${h(i.unidade)} · mínimo ${fmtQtd(i.estoque_minimo)}${i.ativo ? '' : ' · INATIVO'}</small></div>
+          <div class="dir"><span>${money(i.custo)} / ${h(i.unidade)}</span>
+            <button class="btn mini sec" data-act="ins-editar" data-id="${i.id}">Editar</button></div></div>`).join('')
+        || '<p class="hint">Nenhum insumo ainda.</p>'}</div>
+      <p class="hint">Insumo é a matéria-prima que a cozinha usa (carne, farinha, sal...).
+        O custo é atualizado sozinho quando você registra uma compra em Estoque → Insumos.
+        Para ligar um insumo a uma porção, use <b>Ficha técnica</b> em Produtos.</p>`;
   }
 
   if (aba === 'mesas') {
@@ -1071,7 +1292,7 @@ async function vCadastros(arg) {
   }
 }
 
-function produtoModal(id) {
+function produtoModal(id, padrao = {}) {
   const p = id ? state.cad.find(x => x.id === id) : null;
   return abrirModal({
     titulo: p ? 'Editar produto' : 'Novo produto',
@@ -1082,7 +1303,7 @@ function produtoModal(id) {
         options: [['bar', 'Bar'], ['cozinha', 'Cozinha'], ['nenhum', 'Não imprime (fichas)']] },
       { name: 'preco', label: 'Preço de venda (R$)', value: p ? String(p.preco).replace('.', ',') : '', required: true, inputmode: 'decimal' },
       { name: 'custo', label: 'Custo (R$)', value: p ? String(p.custo).replace('.', ',') : '0', inputmode: 'decimal' },
-      { name: 'controla', type: 'checkbox', label: 'Controla estoque (conta quantidade)', value: p ? p.controla_estoque : false },
+      { name: 'controla', type: 'checkbox', label: 'Bebida pronta: controla o próprio estoque (dá baixa ao vender). Porção usa Ficha técnica.', value: p ? p.controla_estoque : !!padrao.controla },
       { name: 'minimo', label: 'Estoque mínimo (aviso de reposição)', value: p ? String(p.estoque_minimo).replace('.', ',') : '0', inputmode: 'decimal' },
       { name: 'ativo', type: 'checkbox', label: 'Ativo (aparece no lançamento)', value: p ? p.ativo : true },
     ],
@@ -1188,11 +1409,17 @@ async function executar(act, el) {
     case 'recibo': return imprimirRecibo();
     case 'sair': return sb.auth.signOut();
     case 'novo-produto': return produtoModal(null);
+    case 'novo-bebida': return produtoModal(null, { controla: true });
     case 'editar-produto': return produtoModal(id);
     case 'nova-mesa': return mesaModal(null);
     case 'editar-mesa': return mesaModal(id);
     case 'editar-func': return funcionarioModal(id);
     case 'novo-func': return novoFuncionario();
+    case 'ins-novo': return insumoModal(null);
+    case 'ins-editar': return insumoModal(id);
+    case 'ins-entrada': return entradaInsumo(id);
+    case 'ins-ajuste': return ajusteInsumo(id);
+    case 'ficha': location.hash = '#ficha/' + id; return;
     case 'csv-produtos': return exportarRelatorio('produtos');
     case 'csv-dias': return exportarRelatorio('dias');
     case 'csv-contas': return exportarRelatorio('contas');

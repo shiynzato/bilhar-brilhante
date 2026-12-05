@@ -178,6 +178,9 @@ input.qtd { width: 64px; text-align: center; padding: 6px; }
 .btn.grande { min-height: 52px; }
 input, select, textarea { min-height: 42px; }
 
+/* ficha técnica */
+input.qtd-ficha { width: 110px; text-align: right; padding: 8px; }
+
 /* estoque: linha de alerta e ações lado a lado */
 tr.alerta td { background: var(--vermelho-claro); }
 .acoes-linha { white-space: nowrap; }

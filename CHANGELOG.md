@@ -2,6 +2,15 @@
 
 Versões seguem o formato `MAIOR.MENOR.PATCH`. Cada versão é uma tag no git (`git tag`).
 
+## v0.5.0 (não publicado): insumos e ficha técnica
+- Insumos (carne, farinha, sal...) separados das bebidas prontas. Cadastro em Cadastros → Insumos.
+- Ficha técnica por porção: quanto de cada insumo sai de 1 porção (Cadastros → Produtos → Ficha técnica).
+- Venda de porção dá baixa nos insumos; cancelamento devolve exatamente o que foi baixado.
+- Custo da porção calculado pela ficha e pelo último custo de compra de cada insumo.
+- Compra de insumo informa o valor total pago; o custo por unidade é calculado.
+- Estoque com abas Bebidas (revenda) e Insumos (cozinha).
+- Banco já existente: rodar `supabase/atualizacao_insumos.sql` uma vez (depois de `atualizacao_estoque.sql`).
+
 ## v0.4.0 (não publicado): estoque com compra e venda, login por usuário
 - Entrada de estoque pede preço de compra e preço de venda juntos; a venda atualiza o preço do produto.
 - Tela de Estoque mostra compra, venda e margem de cada produto, quantos itens precisam de reposição e o valor parado em estoque.
